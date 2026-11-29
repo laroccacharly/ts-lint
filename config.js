@@ -24,6 +24,7 @@ export default {
     "ts-lint/no-tag-compare": "error",
     "ts-lint/no-run-promise": "warn",
     "ts-lint/bun-serve-idle-timeout": "warn",
+    "typescript/no-deprecated": "warn",
     "import/no-duplicates": "error",
     "max-depth": ["error", { max: 2 }],
   },
