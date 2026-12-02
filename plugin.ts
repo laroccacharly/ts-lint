@@ -25,23 +25,73 @@ const isEffectFnCall = (node: Node | null | undefined): boolean => {
   return isEffectFn(callee) || (callee.type === "CallExpression" && isEffectFn(callee.callee as Node))
 }
 
-// `(...) => Effect.Effect<...>`
-const returnsEffect = (annotation: Node | undefined): boolean => {
-  if (annotation?.type !== "TSFunctionType") {
+// `Effect.fn.Return<...>`, the return type of an Effect.fn generator.
+const isEffectFnReturn = (annotation: Node | undefined): boolean => {
+  if (annotation?.type !== "TSTypeReference") {
     return false
   }
-  const returned = (annotation.returnType as Node | undefined)?.typeAnnotation as Node | undefined
-  if (returned?.type !== "TSTypeReference") {
-    return false
-  }
-  const name = returned.typeName as Node
+  const name = annotation.typeName as Node
+  const left = name.left as Node | undefined
   return (
     name.type === "TSQualifiedName" &&
-    (name.left as Node).type === "Identifier" &&
-    (name.left as Node).name === "Effect" &&
-    (name.right as Node).name === "Effect"
+    (name.right as Node).name === "Return" &&
+    left?.type === "TSQualifiedName" &&
+    (left.left as Node).type === "Identifier" &&
+    (left.left as Node).name === "Effect" &&
+    (left.right as Node).name === "fn"
   )
 }
+
+// The generator body of `Effect.fn("name")(function* ...)` or `Effect.fn(function* ...)`.
+const effectFnBody = (call: Node): Node | undefined =>
+  (call.arguments as readonly Node[]).find((argument) => argument.type === "FunctionExpression" && argument.generator === true)
+
+// `Effect.gen(...)`, or `Effect.gen(...).pipe(...)`.
+const isEffectGen = (node: Node | null | undefined): boolean => {
+  if (node?.type !== "CallExpression") {
+    return false
+  }
+  const callee = node.callee as Node
+  if (isEffectMember(callee, ["gen"])) {
+    return true
+  }
+  return callee.type === "MemberExpression" && (callee.property as Node).name === "pipe" && isEffectGen(callee.object as Node)
+}
+
+// What a function returns when its body is one expression: `(x) => e` or `(x) => { return e }`.
+const returnedExpression = (fn: Node): Node | undefined => {
+  const body = fn.body as Node
+  if (body.type !== "BlockStatement") {
+    return body
+  }
+  const statements = body.body as readonly Node[]
+  const only = statements[0]
+  if (statements.length !== 1 || only?.type !== "ReturnStatement") {
+    return undefined
+  }
+  return only.argument as Node | undefined
+}
+
+// A function with a name of its own: a declaration, a variable, a property or a method. A callback passed
+// as an argument has none.
+const isNamedFunction = (fn: Node): boolean => {
+  if (fn.type === "FunctionDeclaration") {
+    return true
+  }
+  const parent = fn.parent as Node
+  return ["VariableDeclarator", "Property", "PropertyDefinition", "MethodDefinition"].includes(parent.type)
+}
+
+// A variable declared at the top of a module, exported or not.
+const isModuleLevel = (declarator: Node): boolean => {
+  const owner = (declarator.parent as Node).parent as Node
+  return owner.type === "Program" || (owner.type === "ExportNamedDeclaration" && (owner.parent as Node).type === "Program")
+}
+
+// Dual Effect operators whose data-last form takes one argument, so two arguments mean the data-first form.
+const DUAL_OPERATORS = ["map", "flatMap", "as", "mapError", "tap", "tapError", "andThen", "catch", "catchTags", "ensuring"]
+// Effect operators that only have the data-first form, so calling them at all applies them to their argument.
+const UNARY_OPERATORS = ["orDie", "asVoid", "scoped", "flatten", "exit", "result", "option", "timed"]
 
 // `Effect.<name>` for one of `names`.
 const isEffectMember = (node: Node, names: readonly string[]): boolean =>
@@ -74,6 +124,9 @@ const isTagRead = (node: Node): boolean =>
   node.type === "MemberExpression" && (node.property as Node).type === "Identifier" && (node.property as Node).name === "_tag"
 
 const isGuardedTag = (node: Node): boolean => node.type === "Literal" && GUARDED_TAGS.includes(node.value as string)
+
+const isStringName = (node: Node | undefined): boolean =>
+  (node?.type === "Literal" && typeof node.value === "string") || node?.type === "TemplateLiteral"
 
 export default {
   meta: { name: "ts-lint" },
@@ -109,14 +162,13 @@ export default {
         },
       }),
     },
-    // Effect.tryPromise wraps a Promise-based API; an Effect-native one (HttpClient, FileSystem, ...) often exists already.
-    // Otherwise the library is wrapped once in a service under `adapters/`, where the shared config turns this rule off.
+    // Effect.tryPromise and Effect.promise wrap a Promise-based API; an Effect-native one (HttpClient, FileSystem, Stdio, ...)
+    // often exists already. Otherwise the library is wrapped once in a service under `adapters/`, where the shared config
+    // turns this rule off.
     "no-try-promise": {
       create: (context: Context) => ({
         MemberExpression: (node: Node) => {
-          const object = node.object as Node
-          const property = node.property as Node
-          if (object.type === "Identifier" && object.name === "Effect" && property.type === "Identifier" && property.name === "tryPromise") {
+          if (isEffectMember(node, ["tryPromise", "promise"])) {
             context.report({ node, message: "Check that no Effect-native alternative exists; otherwise wrap the Promise library once in a service under `adapters/`." })
           }
         },
@@ -180,20 +232,85 @@ export default {
         },
       }),
     },
-    // A named Effect.fn states what it succeeds with, how it fails and what it needs, so a change to any of them
-    // is a type error at the definition rather than a surprise at the call site. Omitted E and R default to never.
+    // A module-level Effect.fn states what it succeeds with, how it fails and what it needs, so a change to any of them
+    // is a type error at the definition rather than a surprise at the call site. The annotation goes on the generator,
+    // `function* (x: X): Effect.fn.Return<A, E, R>`, so the parameters are typed once. Omitted E and R default to never.
+    // A local Effect.fn, such as a service method built inside a layer, is checked by the type it is given there.
     "effect-fn-return-type": {
       create: (context: Context) => ({
         VariableDeclarator: (node: Node) => {
-          if (!isEffectFnCall(node.init as Node | null)) {
+          const init = node.init as Node | null
+          if (!isEffectFnCall(init)) {
             return
           }
-          const annotation = ((node.id as Node).typeAnnotation as Node | undefined)?.typeAnnotation as Node | undefined
-          if (!returnsEffect(annotation)) {
-            context.report({
-              node,
-              message: "Annotate this Effect.fn with its function type, e.g. `const f: (x: X) => Effect.Effect<A, E, R> = Effect.fn(...)`.",
-            })
+          if ((node.id as Node).typeAnnotation) {
+            context.report({ node, message: "Drop the variable's type; annotate the Effect.fn generator instead: `function* (x: X): Effect.fn.Return<A, E, R>`." })
+            return
+          }
+          const body = effectFnBody(init as Node)
+          const annotated = isEffectFnReturn((body?.returnType as Node | undefined)?.typeAnnotation as Node | undefined)
+          if (isModuleLevel(node) && !annotated) {
+            context.report({ node, message: "Annotate the Effect.fn generator with its return type: `function* (x: X): Effect.fn.Return<A, E, R>`." })
+          }
+        },
+      }),
+    },
+    // A named function returning Effect.gen is what Effect.fn is for: it adds a tracing span and a stack frame named
+    // after the function, and reuses one generator body instead of building a closure per call. Effect.gen stays for
+    // Effect values (constants, Layer bodies) and for callbacks passed as arguments.
+    "prefer-effect-fn": {
+      create: (context: Context) => {
+        const check = (node: Node) => {
+          if (isNamedFunction(node) && isEffectGen(returnedExpression(node))) {
+            context.report({ node, message: "Define this function with `Effect.fn(\"module.name\")(function* (...): Effect.fn.Return<A, E, R> { ... })`." })
+          }
+        }
+        return { ArrowFunctionExpression: check, FunctionExpression: check, FunctionDeclaration: check }
+      },
+    },
+    // The name is the span and the stack frame a failure points at; an unnamed Effect.fn shows up as an anonymous frame.
+    "effect-fn-name": {
+      create: (context: Context) => ({
+        CallExpression: (node: Node) => {
+          if (isEffectFn(node.callee as Node) && !isStringName((node.arguments as readonly Node[])[0])) {
+            context.report({ node, message: "Name the Effect.fn: `Effect.fn(\"module.name\")(function* ...)`." })
+          }
+        },
+      }),
+    },
+    // Effect.suspend defers building an Effect; with branching inside, Effect.fn or Effect.gen say the same with `yield*`
+    // and `return`. Keep it, behind a disable comment, for recursion or a reference that must be read lazily.
+    "no-effect-suspend": {
+      create: (context: Context) => ({
+        MemberExpression: (node: Node) => {
+          if (isEffectMember(node, ["suspend"])) {
+            context.report({ node, message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only." })
+          }
+        },
+      }),
+    },
+    // A bare Error carries only a message, so a failure or a defect cannot be told apart by type. Each one gets a named
+    // error class in `errors.ts`, where the shared config turns this rule off.
+    "no-new-error": {
+      create: (context: Context) => ({
+        NewExpression: (node: Node) => {
+          const callee = node.callee as Node
+          if (callee.type === "Identifier" && callee.name === "Error") {
+            context.report({ node, message: "Declare a named error class in `errors.ts` and construct it instead of `new Error(...)`." })
+          }
+        },
+      }),
+    },
+    // Operators are applied with `.pipe(...)`, never data-first, so a chain reads the same everywhere: the subject first,
+    // then each step in order.
+    "prefer-pipe": {
+      create: (context: Context) => ({
+        CallExpression: (node: Node) => {
+          const callee = node.callee as Node
+          const count = (node.arguments as readonly Node[]).length
+          const dataFirst = (isEffectMember(callee, DUAL_OPERATORS) && count === 2) || (isEffectMember(callee, UNARY_OPERATORS) && count === 1)
+          if (dataFirst) {
+            context.report({ node, message: `Apply Effect.${(callee.property as Node).name as string} with \`self.pipe(...)\` instead of the data-first call.` })
           }
         },
       }),

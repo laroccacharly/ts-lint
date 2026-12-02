@@ -7,17 +7,50 @@ var isEffectFnCall = (node) => {
   const callee = node.callee;
   return isEffectFn(callee) || callee.type === "CallExpression" && isEffectFn(callee.callee);
 };
-var returnsEffect = (annotation) => {
-  if (annotation?.type !== "TSFunctionType") {
+var isEffectFnReturn = (annotation) => {
+  if (annotation?.type !== "TSTypeReference") {
     return false;
   }
-  const returned = annotation.returnType?.typeAnnotation;
-  if (returned?.type !== "TSTypeReference") {
-    return false;
-  }
-  const name = returned.typeName;
-  return name.type === "TSQualifiedName" && name.left.type === "Identifier" && name.left.name === "Effect" && name.right.name === "Effect";
+  const name = annotation.typeName;
+  const left = name.left;
+  return name.type === "TSQualifiedName" && name.right.name === "Return" && left?.type === "TSQualifiedName" && left.left.type === "Identifier" && left.left.name === "Effect" && left.right.name === "fn";
 };
+var effectFnBody = (call) => call.arguments.find((argument) => argument.type === "FunctionExpression" && argument.generator === true);
+var isEffectGen = (node) => {
+  if (node?.type !== "CallExpression") {
+    return false;
+  }
+  const callee = node.callee;
+  if (isEffectMember(callee, ["gen"])) {
+    return true;
+  }
+  return callee.type === "MemberExpression" && callee.property.name === "pipe" && isEffectGen(callee.object);
+};
+var returnedExpression = (fn) => {
+  const body = fn.body;
+  if (body.type !== "BlockStatement") {
+    return body;
+  }
+  const statements = body.body;
+  const only = statements[0];
+  if (statements.length !== 1 || only?.type !== "ReturnStatement") {
+    return;
+  }
+  return only.argument;
+};
+var isNamedFunction = (fn) => {
+  if (fn.type === "FunctionDeclaration") {
+    return true;
+  }
+  const parent = fn.parent;
+  return ["VariableDeclarator", "Property", "PropertyDefinition", "MethodDefinition"].includes(parent.type);
+};
+var isModuleLevel = (declarator) => {
+  const owner = declarator.parent.parent;
+  return owner.type === "Program" || owner.type === "ExportNamedDeclaration" && owner.parent.type === "Program";
+};
+var DUAL_OPERATORS = ["map", "flatMap", "as", "mapError", "tap", "tapError", "andThen", "catch", "catchTags", "ensuring"];
+var UNARY_OPERATORS = ["orDie", "asVoid", "scoped", "flatten", "exit", "result", "option", "timed"];
 var isEffectMember = (node, names) => node.type === "MemberExpression" && node.object.type === "Identifier" && node.object.name === "Effect" && node.property.type === "Identifier" && names.includes(node.property.name);
 var isCauseAnnotation = (node) => {
   const annotation = node.parent;
@@ -35,6 +68,7 @@ var GUARDED_TAGS = ["Some", "None", "Left", "Right", "Success", "Failure"];
 var RUNNERS = ["runPromise", "runPromiseWith", "runPromiseExit", "runPromiseExitWith", "runSync", "runSyncWith", "runSyncExit", "runSyncExitWith", "runFork", "runForkWith", "runCallback", "runCallbackWith"];
 var isTagRead = (node) => node.type === "MemberExpression" && node.property.type === "Identifier" && node.property.name === "_tag";
 var isGuardedTag = (node) => node.type === "Literal" && GUARDED_TAGS.includes(node.value);
+var isStringName = (node) => node?.type === "Literal" && typeof node.value === "string" || node?.type === "TemplateLiteral";
 var plugin_default = {
   meta: { name: "ts-lint" },
   rules: {
@@ -67,9 +101,7 @@ var plugin_default = {
     "no-try-promise": {
       create: (context) => ({
         MemberExpression: (node) => {
-          const object = node.object;
-          const property = node.property;
-          if (object.type === "Identifier" && object.name === "Effect" && property.type === "Identifier" && property.name === "tryPromise") {
+          if (isEffectMember(node, ["tryPromise", "promise"])) {
             context.report({ node, message: "Check that no Effect-native alternative exists; otherwise wrap the Promise library once in a service under `adapters/`." });
           }
         }
@@ -124,15 +156,68 @@ var plugin_default = {
     "effect-fn-return-type": {
       create: (context) => ({
         VariableDeclarator: (node) => {
-          if (!isEffectFnCall(node.init)) {
+          const init = node.init;
+          if (!isEffectFnCall(init)) {
             return;
           }
-          const annotation = node.id.typeAnnotation?.typeAnnotation;
-          if (!returnsEffect(annotation)) {
-            context.report({
-              node,
-              message: "Annotate this Effect.fn with its function type, e.g. `const f: (x: X) => Effect.Effect<A, E, R> = Effect.fn(...)`."
-            });
+          if (node.id.typeAnnotation) {
+            context.report({ node, message: "Drop the variable's type; annotate the Effect.fn generator instead: `function* (x: X): Effect.fn.Return<A, E, R>`." });
+            return;
+          }
+          const body = effectFnBody(init);
+          const annotated = isEffectFnReturn(body?.returnType?.typeAnnotation);
+          if (isModuleLevel(node) && !annotated) {
+            context.report({ node, message: "Annotate the Effect.fn generator with its return type: `function* (x: X): Effect.fn.Return<A, E, R>`." });
+          }
+        }
+      })
+    },
+    "prefer-effect-fn": {
+      create: (context) => {
+        const check = (node) => {
+          if (isNamedFunction(node) && isEffectGen(returnedExpression(node))) {
+            context.report({ node, message: 'Define this function with `Effect.fn("module.name")(function* (...): Effect.fn.Return<A, E, R> { ... })`.' });
+          }
+        };
+        return { ArrowFunctionExpression: check, FunctionExpression: check, FunctionDeclaration: check };
+      }
+    },
+    "effect-fn-name": {
+      create: (context) => ({
+        CallExpression: (node) => {
+          if (isEffectFn(node.callee) && !isStringName(node.arguments[0])) {
+            context.report({ node, message: 'Name the Effect.fn: `Effect.fn("module.name")(function* ...)`.' });
+          }
+        }
+      })
+    },
+    "no-effect-suspend": {
+      create: (context) => ({
+        MemberExpression: (node) => {
+          if (isEffectMember(node, ["suspend"])) {
+            context.report({ node, message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only." });
+          }
+        }
+      })
+    },
+    "no-new-error": {
+      create: (context) => ({
+        NewExpression: (node) => {
+          const callee = node.callee;
+          if (callee.type === "Identifier" && callee.name === "Error") {
+            context.report({ node, message: "Declare a named error class in `errors.ts` and construct it instead of `new Error(...)`." });
+          }
+        }
+      })
+    },
+    "prefer-pipe": {
+      create: (context) => ({
+        CallExpression: (node) => {
+          const callee = node.callee;
+          const count = node.arguments.length;
+          const dataFirst = isEffectMember(callee, DUAL_OPERATORS) && count === 2 || isEffectMember(callee, UNARY_OPERATORS) && count === 1;
+          if (dataFirst) {
+            context.report({ node, message: `Apply Effect.${callee.property.name} with \`self.pipe(...)\` instead of the data-first call.` });
           }
         }
       })
