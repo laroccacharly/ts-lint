@@ -8,12 +8,11 @@ import { recommended } from "@effect/tsgo/oxlint-presets"
 export { defineConfig } from "oxlint"
 
 // @effect/tsgo rules outside its `recommended` preset, from its style, effect-native and antipattern presets.
-// Left out: prefer-effect-array, prefer-effect-string and prefer-effect-record (they replace every native
-// `.map`, `.slice` and `Object.entries` for no change in behavior), missing-pipeable-signature (a dual API
-// for every exported function is for libraries), new-schema-class (`new` is how Effect's docs build errors,
-// and `yield* new X()` reads as one step), prefer-namespace-import (it contradicts prefer-barrel-import) and
-// schema-sync (outside Effect code, such as a module constant or a pure view, a sync decode is the only kind;
-// recommended's schema-sync-in-effect already covers Effect code).
+// Left out: missing-pipeable-signature (a dual API for every exported function is for libraries),
+// new-schema-class (`new` is how Effect's docs build errors, and `yield* new X()` reads as one step),
+// prefer-namespace-import (it contradicts prefer-barrel-import) and schema-sync (outside Effect code, such as
+// a module constant or a pure view, a sync decode is the only kind; recommended's schema-sync-in-effect
+// already covers Effect code).
 const effectRules = [
   // Effect services instead of globals and Node builtins.
   "async-function",
@@ -43,6 +42,9 @@ const effectRules = [
   "missed-pipeable-opportunity",
   "nested-effect-gen-yield",
   "prefer-barrel-import",
+  "prefer-effect-array",
+  "prefer-effect-record",
+  "prefer-effect-string",
   "prefer-schema-tagged-error",
   "prefer-schema-type-property",
   "provide-merge-all-to-array",
