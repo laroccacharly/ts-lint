@@ -68,6 +68,22 @@ var GUARDED_TAGS = ["Some", "None", "Left", "Right", "Success", "Failure"];
 var RUNNERS = ["runPromise", "runPromiseWith", "runPromiseExit", "runPromiseExitWith", "runSync", "runSyncWith", "runSyncExit", "runSyncExitWith", "runFork", "runForkWith", "runCallback", "runCallbackWith"];
 var isTagRead = (node) => node.type === "MemberExpression" && node.property.type === "Identifier" && node.property.name === "_tag";
 var isGuardedTag = (node) => node.type === "Literal" && GUARDED_TAGS.includes(node.value);
+var isDelegateYield = (node) => node?.type === "YieldExpression" && node.delegate === true;
+var innerYield = (node) => {
+  if (isDelegateYield(node)) {
+    return node;
+  }
+  if (node.type === "MemberExpression") {
+    return innerYield(node.object);
+  }
+  if (node.type === "CallExpression") {
+    return innerYield(node.callee);
+  }
+  if (node.type === "ChainExpression" || node.type === "ParenthesizedExpression") {
+    return innerYield(node.expression);
+  }
+  return;
+};
 var isStringName = (node) => node?.type === "Literal" && typeof node.value === "string" || node?.type === "TemplateLiteral";
 var plugin_default = {
   meta: { name: "ts-lint" },
@@ -111,6 +127,19 @@ var plugin_default = {
       create: (context) => ({
         ConditionalExpression: (node) => {
           context.report({ node, message: "Avoid the ternary; prefer an `if` with an early return." });
+        }
+      })
+    },
+    "no-nested-yield": {
+      create: (context) => ({
+        YieldExpression: (node) => {
+          if (!isDelegateYield(node)) {
+            return;
+          }
+          const inner = innerYield(node.argument);
+          if (inner) {
+            context.report({ node: inner, message: "Avoid `yield* (yield* X).y`: yield X into a const first, or yield a one-step accessor such as `X.use((x) => x.y)`." });
+          }
         }
       })
     },

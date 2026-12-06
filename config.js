@@ -86,6 +86,7 @@ export default {
     "ts-lint/no-unknown": "warn",
     "ts-lint/no-ternary": "warn",
     "ts-lint/no-tag-compare": "error",
+    "ts-lint/no-nested-yield": "error",
     "ts-lint/no-run-promise": "warn",
     "ts-lint/bun-serve-idle-timeout": "warn",
     "typescript/no-deprecated": "warn",

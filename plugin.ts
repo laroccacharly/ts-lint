@@ -125,6 +125,26 @@ const isTagRead = (node: Node): boolean =>
 
 const isGuardedTag = (node: Node): boolean => node.type === "Literal" && GUARDED_TAGS.includes(node.value as string)
 
+const isDelegateYield = (node: Node | undefined): boolean => node?.type === "YieldExpression" && node.delegate === true
+
+// The `yield*` an expression starts from through member reads and calls, e.g. `yield* X` in `(yield* X).y` or
+// `(yield* X).f(a)`.
+const innerYield = (node: Node): Node | undefined => {
+  if (isDelegateYield(node)) {
+    return node
+  }
+  if (node.type === "MemberExpression") {
+    return innerYield(node.object as Node)
+  }
+  if (node.type === "CallExpression") {
+    return innerYield(node.callee as Node)
+  }
+  if (node.type === "ChainExpression" || node.type === "ParenthesizedExpression") {
+    return innerYield(node.expression as Node)
+  }
+  return undefined
+}
+
 const isStringName = (node: Node | undefined): boolean =>
   (node?.type === "Literal" && typeof node.value === "string") || node?.type === "TemplateLiteral"
 
@@ -179,6 +199,22 @@ export default {
       create: (context: Context) => ({
         ConditionalExpression: (node: object) => {
           context.report({ node, message: "Avoid the ternary; prefer an `if` with an early return." })
+        },
+      }),
+    },
+    // `yield* (yield* Settings).get` runs two steps in one expression: get the service, then run its effect. Yield the
+    // service into a const when the function uses it more than once, or export a one-step accessor next to the service,
+    // `export const currentConfig = Settings.use((settings) => settings.get)`, and `yield* currentConfig`.
+    "no-nested-yield": {
+      create: (context: Context) => ({
+        YieldExpression: (node: Node) => {
+          if (!isDelegateYield(node)) {
+            return
+          }
+          const inner = innerYield(node.argument as Node)
+          if (inner) {
+            context.report({ node: inner, message: "Avoid `yield* (yield* X).y`: yield X into a const first, or yield a one-step accessor such as `X.use((x) => x.y)`." })
+          }
         },
       }),
     },
