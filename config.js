@@ -105,11 +105,6 @@ export default {
       rules: { "ts-lint/no-new-error": "off" },
     },
     {
-      // The single source of truth for paths: fixed locations, read from the environment once at startup.
-      files: ["**/paths.ts"],
-      rules: { "effecttsgo/node-builtin-import": "off", "effecttsgo/process-env": "off" },
-    },
-    {
       // Tests run the Effects they check, provide their layers, read Promise-based fixtures directly, and their fake
       // servers answer at once. Their helpers are no contract, so their Effect.fn types are left to inference.
       files: ["**/test/**", "**/tests/**", "**/e2e/**", "**/*.test.ts", "**/*.test.tsx", "**/*.e2e.ts"],
