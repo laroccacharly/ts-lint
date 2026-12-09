@@ -93,13 +93,16 @@ const DUAL_OPERATORS = ["map", "flatMap", "as", "mapError", "tap", "tapError", "
 // Effect operators that only have the data-first form, so calling them at all applies them to their argument.
 const UNARY_OPERATORS = ["orDie", "asVoid", "scoped", "flatten", "exit", "result", "option", "timed"]
 
-// `Effect.<name>` for one of `names`.
-const isEffectMember = (node: Node, names: readonly string[]): boolean =>
+// `<namespace>.<name>` for one of `names`, e.g. `Layer.unwrap`.
+const isNamespaceMember = (node: Node, namespace: string, names: readonly string[]): boolean =>
   node.type === "MemberExpression" &&
   (node.object as Node).type === "Identifier" &&
-  (node.object as Node).name === "Effect" &&
+  (node.object as Node).name === namespace &&
   (node.property as Node).type === "Identifier" &&
   names.includes((node.property as Node).name as string)
+
+// `Effect.<name>` for one of `names`.
+const isEffectMember = (node: Node, names: readonly string[]): boolean => isNamespaceMember(node, "Effect", names)
 
 // `cause: unknown`, as a parameter, a property or an optional field.
 const isCauseAnnotation = (node: Node): boolean => {
@@ -321,6 +324,18 @@ export default {
         MemberExpression: (node: Node) => {
           if (isEffectMember(node, ["suspend"])) {
             context.report({ node, message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only." })
+          }
+        },
+      }),
+    },
+    // Layer.unwrap mostly feeds an effect's result to a layer as an argument, which hides a dependency: make the value a
+    // service, read it with `yield*` in the layer, and wire it with Layer.provide. Keep it, behind a disable comment,
+    // when the effect chooses which layer to build, such as an implementation picked from Config.
+    "no-layer-unwrap": {
+      create: (context: Context) => ({
+        MemberExpression: (node: Node) => {
+          if (isNamespaceMember(node, "Layer", ["unwrap"])) {
+            context.report({ node, message: "Provide the value as a service and wire it with Layer.provide; Layer.unwrap is for an effect that chooses which layer to build." })
           }
         },
       }),

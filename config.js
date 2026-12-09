@@ -79,6 +79,7 @@ export default {
     "ts-lint/effect-fn-name": "error",
     "ts-lint/prefer-effect-fn": "error",
     "ts-lint/no-effect-suspend": "warn",
+    "ts-lint/no-layer-unwrap": "warn",
     "ts-lint/no-new-error": "error",
     "ts-lint/prefer-pipe": "warn",
     "ts-lint/no-undefined": "error",

@@ -51,7 +51,8 @@ var isModuleLevel = (declarator) => {
 };
 var DUAL_OPERATORS = ["map", "flatMap", "as", "mapError", "tap", "tapError", "andThen", "catch", "catchTags", "ensuring"];
 var UNARY_OPERATORS = ["orDie", "asVoid", "scoped", "flatten", "exit", "result", "option", "timed"];
-var isEffectMember = (node, names) => node.type === "MemberExpression" && node.object.type === "Identifier" && node.object.name === "Effect" && node.property.type === "Identifier" && names.includes(node.property.name);
+var isNamespaceMember = (node, namespace, names) => node.type === "MemberExpression" && node.object.type === "Identifier" && node.object.name === namespace && node.property.type === "Identifier" && names.includes(node.property.name);
+var isEffectMember = (node, names) => isNamespaceMember(node, "Effect", names);
 var isCauseAnnotation = (node) => {
   const annotation = node.parent;
   if (annotation?.type !== "TSTypeAnnotation") {
@@ -225,6 +226,15 @@ var plugin_default = {
         MemberExpression: (node) => {
           if (isEffectMember(node, ["suspend"])) {
             context.report({ node, message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only." });
+          }
+        }
+      })
+    },
+    "no-layer-unwrap": {
+      create: (context) => ({
+        MemberExpression: (node) => {
+          if (isNamespaceMember(node, "Layer", ["unwrap"])) {
+            context.report({ node, message: "Provide the value as a service and wire it with Layer.provide; Layer.unwrap is for an effect that chooses which layer to build." });
           }
         }
       })
