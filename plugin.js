@@ -85,6 +85,8 @@ var innerYield = (node) => {
   }
   return;
 };
+var isComparison = (node) => node.type === "BinaryExpression" && ["===", "!==", "==", "!="].includes(node.operator);
+var isEffectSource = (source) => source === "effect" || source.startsWith("effect/") || source.startsWith("@effect/");
 var isStringName = (node) => node?.type === "Literal" && typeof node.value === "string" || node?.type === "TemplateLiteral";
 var plugin_default = {
   meta: { name: "ts-lint" },
@@ -107,11 +109,48 @@ var plugin_default = {
           if (node.name !== "undefined") {
             return;
           }
-          const parent = node.parent;
-          const comparison = parent.type === "BinaryExpression" && ["===", "!==", "==", "!="].includes(parent.operator);
-          if (!comparison) {
+          if (!isComparison(node.parent)) {
             context.report({ node, message: "Use `Option.none()` instead of `undefined`." });
           }
+        }
+      })
+    },
+    "no-null": {
+      create: (context) => ({
+        TSNullKeyword: (node) => {
+          context.report({ node, message: "Use `Option<A>` instead of `A | null`." });
+        },
+        Literal: (node) => {
+          if (node.raw === "null" && !isComparison(node.parent)) {
+            context.report({ node, message: "Use `Option.none()` instead of `null`." });
+          }
+        },
+        MemberExpression: (node) => {
+          const object = node.object;
+          const property = node.property;
+          if (object.type === "Identifier" && object.name === "Schema" && ["NullOr", "NullishOr"].includes(property.name)) {
+            context.report({ node, message: "Use `Schema.Option(A)`, or `Schema.OptionFromNullOr(A)` to decode a wire format's null." });
+          }
+        }
+      })
+    },
+    "no-switch": {
+      create: (context) => ({
+        SwitchStatement: (node) => {
+          context.report({ node, message: "Dispatch with an exhaustive match (`Match.exhaustive` or the union's `$match`) instead of `switch`." });
+        }
+      })
+    },
+    "keep-effect-import-names": {
+      create: (context) => ({
+        ImportDeclaration: (node) => {
+          if (!isEffectSource(node.source.value)) {
+            return;
+          }
+          const renamed = node.specifiers.filter((specifier) => specifier.type === "ImportSpecifier" && specifier.imported.name !== specifier.local.name);
+          renamed.forEach((specifier) => {
+            context.report({ node: specifier, message: `Import \`${specifier.imported.name}\` under its own name; qualify the native one with \`globalThis\`.` });
+          });
         }
       })
     },

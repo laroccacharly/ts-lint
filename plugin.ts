@@ -148,6 +148,13 @@ const innerYield = (node: Node): Node | undefined => {
   return undefined
 }
 
+const isComparison = (node: Node): boolean =>
+  node.type === "BinaryExpression" && ["===", "!==", "==", "!="].includes(node.operator as string)
+
+// `effect`, `effect/*` and `@effect/*`.
+const isEffectSource = (source: string): boolean =>
+  source === "effect" || source.startsWith("effect/") || source.startsWith("@effect/")
+
 const isStringName = (node: Node | undefined): boolean =>
   (node?.type === "Literal" && typeof node.value === "string") || node?.type === "TemplateLiteral"
 
@@ -177,11 +184,57 @@ export default {
           if (node.name !== "undefined") {
             return
           }
-          const parent = node.parent as Node
-          const comparison = parent.type === "BinaryExpression" && ["===", "!==", "==", "!="].includes(parent.operator as string)
-          if (!comparison) {
+          if (!isComparison(node.parent as Node)) {
             context.report({ node, message: "Use `Option.none()` instead of `undefined`." })
           }
+        },
+      }),
+    },
+    // Absence is an Option, not `null` either: no `| null` types, `null` values or `Schema.NullOr`. A wire or storage
+    // format that needs its null lives under `adapters/`, where the shared config turns this rule off, and becomes an
+    // Option where it enters the app. Comparing with `null` stays allowed, to read non-Effect APIs at the boundary.
+    "no-null": {
+      create: (context: Context) => ({
+        TSNullKeyword: (node: object) => {
+          context.report({ node, message: "Use `Option<A>` instead of `A | null`." })
+        },
+        Literal: (node: Node) => {
+          if (node.raw === "null" && !isComparison(node.parent as Node)) {
+            context.report({ node, message: "Use `Option.none()` instead of `null`." })
+          }
+        },
+        MemberExpression: (node: Node) => {
+          const object = node.object as Node
+          const property = node.property as Node
+          if (object.type === "Identifier" && object.name === "Schema" && ["NullOr", "NullishOr"].includes(property.name as string)) {
+            context.report({ node, message: "Use `Schema.Option(A)`, or `Schema.OptionFromNullOr(A)` to decode a wire format's null." })
+          }
+        },
+      }),
+    },
+    // `switch` is not exhaustive: a new variant falls through to `default` or to nothing. `Match.exhaustive`, or a
+    // union's `$match`, fails to compile until every case is handled.
+    "no-switch": {
+      create: (context: Context) => ({
+        SwitchStatement: (node: object) => {
+          context.report({ node, message: "Dispatch with an exhaustive match (`Match.exhaustive` or the union's `$match`) instead of `switch`." })
+        },
+      }),
+    },
+    // `import { Array as EArray } from "effect"` makes every call site spell Effect's module differently than the docs.
+    // Keep Effect's name and qualify the native one instead: `globalThis.Array`.
+    "keep-effect-import-names": {
+      create: (context: Context) => ({
+        ImportDeclaration: (node: Node) => {
+          if (!isEffectSource((node.source as Node).value as string)) {
+            return
+          }
+          const renamed = (node.specifiers as readonly Node[]).filter(
+            (specifier) => specifier.type === "ImportSpecifier" && (specifier.imported as Node).name !== (specifier.local as Node).name,
+          )
+          renamed.forEach((specifier) => {
+            context.report({ node: specifier, message: `Import \`${(specifier.imported as Node).name as string}\` under its own name; qualify the native one with \`globalThis\`.` })
+          })
         },
       }),
     },

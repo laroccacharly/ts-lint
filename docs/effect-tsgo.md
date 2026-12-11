@@ -41,8 +41,8 @@ Every argument goes to oxlint unchanged (`ts-lint --fix`, `-f json`, paths, ...)
 
 ## Versions
 
-`effect-tsgo oxlint` runs the patched build matching the installed `oxlint`. Each `@effect/tsgo` release ships builds for a few oxlint versions (1.88 to 1.91 in 0.67.1). With another oxlint version it stops and lists the supported ones. `ts-lint` pins both, so bump them together in its `dependencies`.
+`effect-tsgo oxlint` runs the patched build matching the installed `oxlint`. Each `@effect/tsgo` release ships builds for a few oxlint versions (1.94, 1.96 and 1.97 in 0.76.2). With another oxlint version it stops and lists the supported ones. `ts-lint` pins both, so bump them together in its `dependencies`.
 
-tsrs runs TypeScript 7.1-beta, so type errors can differ slightly from `tsc`. `--tsrs-lint` is marked experimental upstream.
+tsrs runs TypeScript 7.1 (beta or rc), so type errors can differ slightly from `tsc`. `--tsrs-lint` is marked experimental upstream.
 
 Only the patched oxlint knows the `effecttsgo` plugin: the stock `oxlint` binary, and editor extensions running it, fail on `ts-lint/config` with `Unknown plugin: 'effecttsgo'`. `effect-tsgo patch` patches the installed oxlint for them.

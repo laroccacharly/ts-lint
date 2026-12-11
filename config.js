@@ -35,6 +35,9 @@ const effectRules = [
   "node-builtin-import",
   "process-env",
   "process-env-in-effect",
+  "prefer-effect-number",
+  "promise-all-in-effect",
+  "promise-race-in-effect",
   // One way to write each construct.
   "deterministic-keys",
   "effect-do-notation",
@@ -54,6 +57,9 @@ const effectRules = [
   "type-union-to-schema-union",
   "unnecessary-arrow-block",
   "yield-in-call-argument",
+  "for-loop-push-to-for-each",
+  "missing-concurrency-option",
+  "sql-tagged-row-type-to-sql-schema",
   // Antipatterns.
   "any-unknown-in-error-context",
   "effect-try-without-catch",
@@ -83,6 +89,9 @@ export default {
     "ts-lint/no-new-error": "error",
     "ts-lint/prefer-pipe": "warn",
     "ts-lint/no-undefined": "error",
+    "ts-lint/no-null": "warn",
+    "ts-lint/no-switch": "warn",
+    "ts-lint/keep-effect-import-names": "error",
     "ts-lint/no-try-promise": "warn",
     "ts-lint/no-unknown": "warn",
     "ts-lint/no-ternary": "warn",
@@ -97,8 +106,9 @@ export default {
   overrides: [
     {
       // Each Promise library is wrapped once, in an adapter service; the rest of the code uses the service.
+      // Adapters also speak the wire formats that keep their null.
       files: ["**/adapters/**"],
-      rules: { "ts-lint/no-try-promise": "off" },
+      rules: { "ts-lint/no-try-promise": "off", "ts-lint/no-null": "off" },
     },
     {
       // The one place for named errors.

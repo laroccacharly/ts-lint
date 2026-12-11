@@ -1,6 +1,6 @@
 {
   "name": "ts-lint",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "oxlint JS plugin with rules for Effect TypeScript code",
   "license": "MIT",
   "type": "module",
@@ -27,7 +27,7 @@
     "plugin.ts"
   ],
   "dependencies": {
-    "@effect/tsgo": "0.67.1",
-    "oxlint": "1.91.0"
+    "@effect/tsgo": "0.76.2",
+    "oxlint": "1.97.0"
   }
 }
