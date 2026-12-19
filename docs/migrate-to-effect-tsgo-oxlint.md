@@ -22,15 +22,15 @@ effect-tsgo --tsrs-lint oxlint --type-aware --type-check
 
 A throwaway consumer installed `ts-lint`, `oxlint`, `@effect/tsgo`, `typescript` and `effect`, extended `ts-lint/config` and linted a file with a floating `Effect.log(...)`, a type error, a floating promise, a ternary and a duplicate import.
 
-| Check | Result |
-|---|---|
-| `import/no-duplicates`, `ts-lint/no-ternary` | reported, same as plain oxlint |
-| `typescript/no-floating-promises` | reported |
-| Type error (TS2322) through `--type-check` | reported |
-| `effect(floatingEffect)` | reported as `typescript(TS377001)`, same message as `ts-lint-effect` |
-| Exit code on errors | `1` |
-| `diagnosticSeverity` in the tsconfig plugin entry | respected (`floatingEffect: "off"` silences it) |
-| Time on the fixture | 0.35 s for the whole run |
+| Check                                             | Result                                                               |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| `import/no-duplicates`, `ts-lint/no-ternary`      | reported, same as plain oxlint                                       |
+| `typescript/no-floating-promises`                 | reported                                                             |
+| Type error (TS2322) through `--type-check`        | reported                                                             |
+| `effect(floatingEffect)`                          | reported as `typescript(TS377001)`, same message as `ts-lint-effect` |
+| Exit code on errors                               | `1`                                                                  |
+| `diagnosticSeverity` in the tsconfig plugin entry | respected (`floatingEffect: "off"` silences it)                      |
+| Time on the fixture                               | 0.35 s for the whole run                                             |
 
 - `oxlint` is still needed: without it, `effect-tsgo oxlint` stops with `Unable to resolve oxlint from <dir>. Install oxlint (or vite-plus) in the project.` The installed version picks the patched build to run.
 - `oxlint-tsgolint` is not needed: tsrs, the patched oxlint and the patched tsgolint all ship in `@effect/tsgo-linux-x64` (and the other platform packages). Nothing is downloaded at lint time. The cost is a 245 MB platform package.

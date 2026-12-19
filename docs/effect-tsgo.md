@@ -41,7 +41,7 @@ Every argument goes to oxlint unchanged (`ts-lint --fix`, `-f json`, paths, ...)
 
 ## Versions
 
-`effect-tsgo oxlint` runs the patched build matching the installed `oxlint`. Each `@effect/tsgo` release ships builds for a few oxlint versions (1.94, 1.96 and 1.97 in 0.76.2). With another oxlint version it stops and lists the supported ones. `ts-lint` pins both, so bump them together in its `dependencies`.
+`effect-tsgo oxlint` runs the patched build matching the installed `oxlint`. Each `@effect/tsgo` release ships builds for a few oxlint versions (1.96 and 1.97 in 0.78.0; its README also lists 1.98, which the published 0.78.0 rejects). With another oxlint version it stops and lists the supported ones. `ts-lint` pins both, so bump them together in its `dependencies`.
 
 tsrs runs TypeScript 7.1 (beta or rc), so type errors can differ slightly from `tsc`. `--tsrs-lint` is marked experimental upstream.
 

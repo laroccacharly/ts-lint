@@ -44,7 +44,9 @@ const isEffectFnReturn = (annotation: Node | undefined): boolean => {
 
 // The generator body of `Effect.fn("name")(function* ...)` or `Effect.fn(function* ...)`.
 const effectFnBody = (call: Node): Node | undefined =>
-  (call.arguments as readonly Node[]).find((argument) => argument.type === "FunctionExpression" && argument.generator === true)
+  (call.arguments as readonly Node[]).find(
+    (argument) => argument.type === "FunctionExpression" && argument.generator === true,
+  )
 
 // `Effect.gen(...)`, or `Effect.gen(...).pipe(...)`.
 const isEffectGen = (node: Node | null | undefined): boolean => {
@@ -55,7 +57,11 @@ const isEffectGen = (node: Node | null | undefined): boolean => {
   if (isEffectMember(callee, ["gen"])) {
     return true
   }
-  return callee.type === "MemberExpression" && (callee.property as Node).name === "pipe" && isEffectGen(callee.object as Node)
+  return (
+    callee.type === "MemberExpression" &&
+    (callee.property as Node).name === "pipe" &&
+    isEffectGen(callee.object as Node)
+  )
 }
 
 // What a function returns when its body is one expression: `(x) => e` or `(x) => { return e }`.
@@ -85,11 +91,24 @@ const isNamedFunction = (fn: Node): boolean => {
 // A variable declared at the top of a module, exported or not.
 const isModuleLevel = (declarator: Node): boolean => {
   const owner = (declarator.parent as Node).parent as Node
-  return owner.type === "Program" || (owner.type === "ExportNamedDeclaration" && (owner.parent as Node).type === "Program")
+  return (
+    owner.type === "Program" || (owner.type === "ExportNamedDeclaration" && (owner.parent as Node).type === "Program")
+  )
 }
 
 // Dual Effect operators whose data-last form takes one argument, so two arguments mean the data-first form.
-const DUAL_OPERATORS = ["map", "flatMap", "as", "mapError", "tap", "tapError", "andThen", "catch", "catchTags", "ensuring"]
+const DUAL_OPERATORS = [
+  "map",
+  "flatMap",
+  "as",
+  "mapError",
+  "tap",
+  "tapError",
+  "andThen",
+  "catch",
+  "catchTags",
+  "ensuring",
+]
 // Effect operators that only have the data-first form, so calling them at all applies them to their argument.
 const UNARY_OPERATORS = ["orDie", "asVoid", "scoped", "flatten", "exit", "result", "option", "timed"]
 
@@ -121,10 +140,25 @@ const isCauseAnnotation = (node: Node): boolean => {
 // Tags of the data types that come with guards: `Option.isSome`, `Either.isLeft`, `Exit.isSuccess`, ...
 const GUARDED_TAGS = ["Some", "None", "Left", "Right", "Success", "Failure"]
 
-const RUNNERS = ["runPromise", "runPromiseWith", "runPromiseExit", "runPromiseExitWith", "runSync", "runSyncWith", "runSyncExit", "runSyncExitWith", "runFork", "runForkWith", "runCallback", "runCallbackWith"]
+const RUNNERS = [
+  "runPromise",
+  "runPromiseWith",
+  "runPromiseExit",
+  "runPromiseExitWith",
+  "runSync",
+  "runSyncWith",
+  "runSyncExit",
+  "runSyncExitWith",
+  "runFork",
+  "runForkWith",
+  "runCallback",
+  "runCallbackWith",
+]
 
 const isTagRead = (node: Node): boolean =>
-  node.type === "MemberExpression" && (node.property as Node).type === "Identifier" && (node.property as Node).name === "_tag"
+  node.type === "MemberExpression" &&
+  (node.property as Node).type === "Identifier" &&
+  (node.property as Node).name === "_tag"
 
 const isGuardedTag = (node: Node): boolean => node.type === "Literal" && GUARDED_TAGS.includes(node.value as string)
 
@@ -206,8 +240,15 @@ export default {
         MemberExpression: (node: Node) => {
           const object = node.object as Node
           const property = node.property as Node
-          if (object.type === "Identifier" && object.name === "Schema" && ["NullOr", "NullishOr"].includes(property.name as string)) {
-            context.report({ node, message: "Use `Schema.Option(A)`, or `Schema.OptionFromNullOr(A)` to decode a wire format's null." })
+          if (
+            object.type === "Identifier" &&
+            object.name === "Schema" &&
+            ["NullOr", "NullishOr"].includes(property.name as string)
+          ) {
+            context.report({
+              node,
+              message: "Use `Schema.Option(A)`, or `Schema.OptionFromNullOr(A)` to decode a wire format's null.",
+            })
           }
         },
       }),
@@ -217,7 +258,11 @@ export default {
     "no-switch": {
       create: (context: Context) => ({
         SwitchStatement: (node: object) => {
-          context.report({ node, message: "Dispatch with an exhaustive match (`Match.exhaustive` or the union's `$match`) instead of `switch`." })
+          context.report({
+            node,
+            message:
+              "Dispatch with an exhaustive match (`Match.exhaustive` or the union's `$match`) instead of `switch`.",
+          })
         },
       }),
     },
@@ -230,10 +275,15 @@ export default {
             return
           }
           const renamed = (node.specifiers as readonly Node[]).filter(
-            (specifier) => specifier.type === "ImportSpecifier" && (specifier.imported as Node).name !== (specifier.local as Node).name,
+            (specifier) =>
+              specifier.type === "ImportSpecifier" &&
+              (specifier.imported as Node).name !== (specifier.local as Node).name,
           )
           renamed.forEach((specifier) => {
-            context.report({ node: specifier, message: `Import \`${(specifier.imported as Node).name as string}\` under its own name; qualify the native one with \`globalThis\`.` })
+            context.report({
+              node: specifier,
+              message: `Import \`${(specifier.imported as Node).name as string}\` under its own name; qualify the native one with \`globalThis\`.`,
+            })
           })
         },
       }),
@@ -245,7 +295,11 @@ export default {
       create: (context: Context) => ({
         MemberExpression: (node: Node) => {
           if (isEffectMember(node, ["tryPromise", "promise"])) {
-            context.report({ node, message: "Check that no Effect-native alternative exists; otherwise wrap the Promise library once in a service under `adapters/`." })
+            context.report({
+              node,
+              message:
+                "Check that no Effect-native alternative exists; otherwise wrap the Promise library once in a service under `adapters/`.",
+            })
           }
         },
       }),
@@ -269,7 +323,11 @@ export default {
           }
           const inner = innerYield(node.argument as Node)
           if (inner) {
-            context.report({ node: inner, message: "Avoid `yield* (yield* X).y`: yield X into a const first, or yield a one-step accessor such as `X.use((x) => x.y)`." })
+            context.report({
+              node: inner,
+              message:
+                "Avoid `yield* (yield* X).y`: yield X into a const first, or yield a one-step accessor such as `X.use((x) => x.y)`.",
+            })
           }
         },
       }),
@@ -285,7 +343,11 @@ export default {
           const left = node.left as Node
           const right = node.right as Node
           if ((isTagRead(left) && isGuardedTag(right)) || (isTagRead(right) && isGuardedTag(left))) {
-            context.report({ node, message: "Use the data type's guard, e.g. `Option.isSome(x)` or `Exit.isSuccess(x)`, instead of comparing `_tag`." })
+            context.report({
+              node,
+              message:
+                "Use the data type's guard, e.g. `Option.isSome(x)` or `Exit.isSuccess(x)`, instead of comparing `_tag`.",
+            })
           }
         },
       }),
@@ -297,7 +359,11 @@ export default {
       create: (context: Context) => ({
         MemberExpression: (node: Node) => {
           if (isEffectMember(node, RUNNERS)) {
-            context.report({ node, message: "Keep the code in Effect and run it once at the entry point; compose with the caller's Effect instead of running it here." })
+            context.report({
+              node,
+              message:
+                "Keep the code in Effect and run it once at the entry point; compose with the caller's Effect instead of running it here.",
+            })
           }
         },
       }),
@@ -317,9 +383,15 @@ export default {
           if (!isBunServe || options?.type !== "ObjectExpression") {
             return
           }
-          const keys = (options.properties as readonly Node[]).map((property) => (property.key as Node | undefined)?.name)
+          const keys = (options.properties as readonly Node[]).map(
+            (property) => (property.key as Node | undefined)?.name,
+          )
           if (!keys.includes("idleTimeout")) {
-            context.report({ node, message: "Set `idleTimeout` on Bun.serve: by default Bun resets a request that sends nothing for 10 s, even while its handler runs." })
+            context.report({
+              node,
+              message:
+                "Set `idleTimeout` on Bun.serve: by default Bun resets a request that sends nothing for 10 s, even while its handler runs.",
+            })
           }
         },
       }),
@@ -336,13 +408,21 @@ export default {
             return
           }
           if ((node.id as Node).typeAnnotation) {
-            context.report({ node, message: "Drop the variable's type; annotate the Effect.fn generator instead: `function* (x: X): Effect.fn.Return<A, E, R>`." })
+            context.report({
+              node,
+              message:
+                "Drop the variable's type; annotate the Effect.fn generator instead: `function* (x: X): Effect.fn.Return<A, E, R>`.",
+            })
             return
           }
           const body = effectFnBody(init as Node)
           const annotated = isEffectFnReturn((body?.returnType as Node | undefined)?.typeAnnotation as Node | undefined)
           if (isModuleLevel(node) && !annotated) {
-            context.report({ node, message: "Annotate the Effect.fn generator with its return type: `function* (x: X): Effect.fn.Return<A, E, R>`." })
+            context.report({
+              node,
+              message:
+                "Annotate the Effect.fn generator with its return type: `function* (x: X): Effect.fn.Return<A, E, R>`.",
+            })
           }
         },
       }),
@@ -354,7 +434,11 @@ export default {
       create: (context: Context) => {
         const check = (node: Node) => {
           if (isNamedFunction(node) && isEffectGen(returnedExpression(node))) {
-            context.report({ node, message: "Define this function with `Effect.fn(\"module.name\")(function* (...): Effect.fn.Return<A, E, R> { ... })`." })
+            context.report({
+              node,
+              message:
+                'Define this function with `Effect.fn("module.name")(function* (...): Effect.fn.Return<A, E, R> { ... })`.',
+            })
           }
         }
         return { ArrowFunctionExpression: check, FunctionExpression: check, FunctionDeclaration: check }
@@ -365,7 +449,7 @@ export default {
       create: (context: Context) => ({
         CallExpression: (node: Node) => {
           if (isEffectFn(node.callee as Node) && !isStringName((node.arguments as readonly Node[])[0])) {
-            context.report({ node, message: "Name the Effect.fn: `Effect.fn(\"module.name\")(function* ...)`." })
+            context.report({ node, message: 'Name the Effect.fn: `Effect.fn("module.name")(function* ...)`.' })
           }
         },
       }),
@@ -376,7 +460,10 @@ export default {
       create: (context: Context) => ({
         MemberExpression: (node: Node) => {
           if (isEffectMember(node, ["suspend"])) {
-            context.report({ node, message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only." })
+            context.report({
+              node,
+              message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only.",
+            })
           }
         },
       }),
@@ -388,7 +475,11 @@ export default {
       create: (context: Context) => ({
         MemberExpression: (node: Node) => {
           if (isNamespaceMember(node, "Layer", ["unwrap"])) {
-            context.report({ node, message: "Provide the value as a service and wire it with Layer.provide; Layer.unwrap is for an effect that chooses which layer to build." })
+            context.report({
+              node,
+              message:
+                "Provide the value as a service and wire it with Layer.provide; Layer.unwrap is for an effect that chooses which layer to build.",
+            })
           }
         },
       }),
@@ -400,7 +491,10 @@ export default {
         NewExpression: (node: Node) => {
           const callee = node.callee as Node
           if (callee.type === "Identifier" && callee.name === "Error") {
-            context.report({ node, message: "Declare a named error class in `errors.ts` and construct it instead of `new Error(...)`." })
+            context.report({
+              node,
+              message: "Declare a named error class in `errors.ts` and construct it instead of `new Error(...)`.",
+            })
           }
         },
       }),
@@ -412,9 +506,14 @@ export default {
         CallExpression: (node: Node) => {
           const callee = node.callee as Node
           const count = (node.arguments as readonly Node[]).length
-          const dataFirst = (isEffectMember(callee, DUAL_OPERATORS) && count === 2) || (isEffectMember(callee, UNARY_OPERATORS) && count === 1)
+          const dataFirst =
+            (isEffectMember(callee, DUAL_OPERATORS) && count === 2) ||
+            (isEffectMember(callee, UNARY_OPERATORS) && count === 1)
           if (dataFirst) {
-            context.report({ node, message: `Apply Effect.${(callee.property as Node).name as string} with \`self.pipe(...)\` instead of the data-first call.` })
+            context.report({
+              node,
+              message: `Apply Effect.${(callee.property as Node).name as string} with \`self.pipe(...)\` instead of the data-first call.`,
+            })
           }
         },
       }),

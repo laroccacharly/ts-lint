@@ -2,7 +2,7 @@
 
 Bun now has a built-in linter (`bun lint`) and formatter (`bun fmt`). `bun lint` runs oxlint's rules natively and loads ESLint-API plugins such as `ts-lint`, so `oxlint` can be dropped here and in consumers. `bun fmt` lets consumers share one formatting style through `ts-lint`.
 
-**Status (2026-11-01):** findings come from a prototype run against `bun@canary` (`1.4.4-canary.1+3f3a9ff87`). `bun lint` landed in oven-sh/bun#45043 (merged 2026-10-13) and is only on canary; stable 1.4.4 has no `bun lint`. `bun fmt` is already on stable 1.4.4. The plan is to migrate once `bun lint` ships in a stable release. Nothing below is applied yet.
+**Status (2026-12-18):** `bun lint` ships in stable Bun 1.5. The findings below come from a prototype on `bun@canary` (`1.4.4-canary.1+3f3a9ff87`) and were not rerun on 1.5. Lint stays on `effect-tsgo --tsrs-lint oxlint`: `bun lint` still can't run the Effect rules (see below). Formatting is applied separately: `ts-lint/prettier` is the shared `bun fmt` config, and lint does not check formatting.
 
 **Since v0.8.0** linting runs in one pass with [`effect-tsgo --tsrs-lint oxlint`](migrate-to-effect-tsgo-oxlint.md), which needs oxlint for the Effect rules. Moving to `bun lint` would bring back a second pass for them (see below), and `ts-lint/config` would have to drop the `effecttsgo/*` rules it enables since v0.8.1, which only the patched oxlint knows.
 
@@ -24,19 +24,19 @@ If `package.json` has a `lint` (or `fmt`) script, `bun lint` (`bun fmt`) runs th
 
 A throwaway consumer project installed `ts-lint` as a package, extended `ts-lint/config` from `oxlint.config.ts`, and linted fixtures that break every rule. oxlint 1.86 and `bun lint` were compared on the same config.
 
-| Rule | Findings, positions, messages | `--fix` |
-|---|---|---|
-| `ts-lint/no-unknown` (`cause: unknown` exempt) | identical | no fixer |
-| `ts-lint/no-undefined` (type, value; `=== undefined` allowed) | identical | no fixer |
-| `ts-lint/no-try-promise` (off under `adapters/`) | identical | no fixer |
-| `ts-lint/no-ternary` | identical | no fixer |
-| `ts-lint/no-tag-compare` (tag on either side) | identical | no fixer |
-| `ts-lint/no-run-promise` (off in tests) | identical | no fixer |
-| `ts-lint/bun-serve-idle-timeout` (off in tests) | identical | no fixer |
-| `ts-lint/effect-fn-return-type` | identical | no fixer |
-| `import/no-duplicates` | identical | identical rewrite |
-| `max-depth: 2` | identical | n/a |
-| `oxlint-disable-next-line` comment | respected | - |
+| Rule                                                          | Findings, positions, messages | `--fix`           |
+| ------------------------------------------------------------- | ----------------------------- | ----------------- |
+| `ts-lint/no-unknown` (`cause: unknown` exempt)                | identical                     | no fixer          |
+| `ts-lint/no-undefined` (type, value; `=== undefined` allowed) | identical                     | no fixer          |
+| `ts-lint/no-try-promise` (off under `adapters/`)              | identical                     | no fixer          |
+| `ts-lint/no-ternary`                                          | identical                     | no fixer          |
+| `ts-lint/no-tag-compare` (tag on either side)                 | identical                     | no fixer          |
+| `ts-lint/no-run-promise` (off in tests)                       | identical                     | no fixer          |
+| `ts-lint/bun-serve-idle-timeout` (off in tests)               | identical                     | no fixer          |
+| `ts-lint/effect-fn-return-type`                               | identical                     | no fixer          |
+| `import/no-duplicates`                                        | identical                     | identical rewrite |
+| `max-depth: 2`                                                | identical                     | n/a               |
+| `oxlint-disable-next-line` comment                            | respected                     | -                 |
 
 `-f unix` output was byte-identical (after sorting; Bun sorts by file and line, oxlint prints in thread order). `-f json` matched on spans, codes, severities and messages. Exit codes matched. Only Bun's default `pretty` layout differs from oxlint's.
 
@@ -50,13 +50,13 @@ With `oxlint` deleted from `node_modules`, `bun lint` still gave identical resul
 
 ### Ways to share the config
 
-| Option | Result |
-|---|---|
-| Consumer `oxlint.config.ts` with `extends: [tsLint]`, no `defineConfig` | Works, identical. **Chosen.** Keeps oxlint's defaults and output, and works for oxlint too during the transition. |
-| `bunfig.toml` `[lint] config = "node_modules/ts-lint/.oxlintrc.json"` | Works, identical; local `[lint.rules]` apply on top. Needs a JSON copy of the config shipped in the package and a hard-coded `node_modules` path. |
-| `bunfig.toml` `config =` / `-c` pointing at a `.js` file in the package | Does not work: any `.js` file named this way is read as an ESLint flat config, even named `oxlint.config.js` and with `--flavor=oxlint`, and 0 files get linted. Looks like a Bun bug. |
+| Option                                                                                      | Result                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Consumer `oxlint.config.ts` with `extends: [tsLint]`, no `defineConfig`                     | Works, identical. **Chosen.** Keeps oxlint's defaults and output, and works for oxlint too during the transition.                                                                                              |
+| `bunfig.toml` `[lint] config = "node_modules/ts-lint/.oxlintrc.json"`                       | Works, identical; local `[lint.rules]` apply on top. Needs a JSON copy of the config shipped in the package and a hard-coded `node_modules` path.                                                              |
+| `bunfig.toml` `config =` / `-c` pointing at a `.js` file in the package                     | Does not work: any `.js` file named this way is read as an ESLint flat config, even named `oxlint.config.js` and with `--flavor=oxlint`, and 0 files get linted. Looks like a Bun bug.                         |
 | Pure `bunfig.toml` `[lint]` (`plugins = ["ts-lint"]`, `[lint.rules]`, `[[lint.overrides]]`) | Same `ts-lint` findings, but on top of Bun's own defaults (145 rules on), ESLint-style output, and `import/no-duplicates` reports both lines. bunfig has no `extends`, so each consumer would copy every rule. |
-| ESLint flat config | Poor fit: `import/no-duplicates` errors with `Could not find plugin "import"` unless `eslint-plugin-import` is installed, and `oxlint-disable` comments are ignored. |
+| ESLint flat config                                                                          | Poor fit: `import/no-duplicates` errors with `Could not find plugin "import"` unless `eslint-plugin-import` is installed, and `oxlint-disable` comments are ignored.                                           |
 
 ### Loading the plugin
 
@@ -66,7 +66,7 @@ With `oxlint` deleted from `node_modules`, `bun lint` still gave identical resul
 ### Type checking and Effect diagnostics
 
 - `bun lint --type-aware --type-check` (or `typeAware = true` / `typeCheck = true` in `[lint]`) reports the same type errors as `tsc` (checked: TS2322 on a value and on an `Effect` type), plus typescript-eslint's type-aware rules such as `no-floating-promises`. It replaces a separate `tsc --noEmit` step.
-- Nothing in `bun lint` replaces `ts-lint-effect`; for one pass with the Effect rules, see [`effect-tsgo --tsrs-lint oxlint`](migrate-to-effect-tsgo-oxlint.md). A floating `Effect.log(...)` was reported by `ts-lint-effect` (`effect(floatingEffect)`) and not by `bun lint --type-aware`. `bun lint` has no Effect rules, and JavaScript plugin rules get no types (`parserServices.program` is `null`), so they can't be written as `ts-lint` rules either. `@effect/tsgo` stays as a second step (`ts-lint-effect` before v0.8.0).
+- Nothing in `bun lint` replaces `ts-lint-effect`; for one pass with the Effect rules, see [`effect-tsgo --tsrs-lint oxlint`](migrate-to-effect-tsgo-oxlint.md). A floating `Effect.log(...)` was reported by `ts-lint-effect` (`effect(floatingEffect)`) and not by `bun lint --type-aware`. `bun lint` has no Effect rules, and JavaScript plugin rules get little of a type (in Bun 1.5: type flags, the number of call signatures and the symbol's name; reading more ends the run with exit code 2), so they can't be written as `ts-lint` rules either. `@effect/tsgo` stays as a second step (`ts-lint-effect` before v0.8.0).
 
 ### Formatting
 
@@ -106,6 +106,7 @@ Once `bun lint` is in a stable Bun release:
    ```
 
    and add `.prettierrc` containing `"./prettier.json"` so this repo uses the same style.
+
 4. `package.json`:
    - `exports`: `"."` → `./plugin.ts`, `"./config"` → `./config.ts`, add `"./prettier": "./prettier.json"`.
    - `files`: drop `plugin.js`, `config.js` and `config.d.ts`, add `config.ts` and `prettier.json`.
@@ -137,6 +138,7 @@ Steps 2 and 4 make the package unloadable by oxlint (TypeScript under `node_modu
    ```
 
    Remove other formatter configs (`.oxfmtrc.json`, a `[fmt]` section) and the `prettier` / `oxfmt` packages.
+
 5. `package.json` scripts, replacing any separate `tsc` / format check step:
 
    ```json
@@ -148,5 +150,6 @@ Steps 2 and 4 make the package unloadable by oxlint (TypeScript under `node_modu
    ```
 
    `bun lint --fix` fixes lint problems and formats; `bun fmt` formats alone.
+
 6. Run `bun lint --fix` once and commit the reformatting on its own.
 7. Check with `bun lint --doctor`: `Still needed` should list only `ts-lint`.

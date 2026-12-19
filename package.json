@@ -1,6 +1,6 @@
 {
   "name": "ts-lint",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "oxlint JS plugin with rules for Effect TypeScript code",
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,8 @@
     "./config": {
       "types": "./config.d.ts",
       "default": "./config.js"
-    }
+    },
+    "./prettier": "./prettier.json"
   },
   "bin": {
     "ts-lint": "./cli.js"
@@ -24,10 +25,11 @@
     "config.d.ts",
     "config.js",
     "plugin.js",
-    "plugin.ts"
+    "plugin.ts",
+    "prettier.json"
   ],
   "dependencies": {
-    "@effect/tsgo": "0.76.2",
+    "@effect/tsgo": "0.78.0",
     "oxlint": "1.97.0"
   }
 }

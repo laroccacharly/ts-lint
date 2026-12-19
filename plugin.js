@@ -49,7 +49,18 @@ var isModuleLevel = (declarator) => {
   const owner = declarator.parent.parent;
   return owner.type === "Program" || owner.type === "ExportNamedDeclaration" && owner.parent.type === "Program";
 };
-var DUAL_OPERATORS = ["map", "flatMap", "as", "mapError", "tap", "tapError", "andThen", "catch", "catchTags", "ensuring"];
+var DUAL_OPERATORS = [
+  "map",
+  "flatMap",
+  "as",
+  "mapError",
+  "tap",
+  "tapError",
+  "andThen",
+  "catch",
+  "catchTags",
+  "ensuring"
+];
 var UNARY_OPERATORS = ["orDie", "asVoid", "scoped", "flatten", "exit", "result", "option", "timed"];
 var isNamespaceMember = (node, namespace, names) => node.type === "MemberExpression" && node.object.type === "Identifier" && node.object.name === namespace && node.property.type === "Identifier" && names.includes(node.property.name);
 var isEffectMember = (node, names) => isNamespaceMember(node, "Effect", names);
@@ -66,7 +77,20 @@ var isCauseAnnotation = (node) => {
   return key?.type === "Identifier" && key.name === "cause";
 };
 var GUARDED_TAGS = ["Some", "None", "Left", "Right", "Success", "Failure"];
-var RUNNERS = ["runPromise", "runPromiseWith", "runPromiseExit", "runPromiseExitWith", "runSync", "runSyncWith", "runSyncExit", "runSyncExitWith", "runFork", "runForkWith", "runCallback", "runCallbackWith"];
+var RUNNERS = [
+  "runPromise",
+  "runPromiseWith",
+  "runPromiseExit",
+  "runPromiseExitWith",
+  "runSync",
+  "runSyncWith",
+  "runSyncExit",
+  "runSyncExitWith",
+  "runFork",
+  "runForkWith",
+  "runCallback",
+  "runCallbackWith"
+];
 var isTagRead = (node) => node.type === "MemberExpression" && node.property.type === "Identifier" && node.property.name === "_tag";
 var isGuardedTag = (node) => node.type === "Literal" && GUARDED_TAGS.includes(node.value);
 var isDelegateYield = (node) => node?.type === "YieldExpression" && node.delegate === true;
@@ -129,7 +153,10 @@ var plugin_default = {
           const object = node.object;
           const property = node.property;
           if (object.type === "Identifier" && object.name === "Schema" && ["NullOr", "NullishOr"].includes(property.name)) {
-            context.report({ node, message: "Use `Schema.Option(A)`, or `Schema.OptionFromNullOr(A)` to decode a wire format's null." });
+            context.report({
+              node,
+              message: "Use `Schema.Option(A)`, or `Schema.OptionFromNullOr(A)` to decode a wire format's null."
+            });
           }
         }
       })
@@ -137,7 +164,10 @@ var plugin_default = {
     "no-switch": {
       create: (context) => ({
         SwitchStatement: (node) => {
-          context.report({ node, message: "Dispatch with an exhaustive match (`Match.exhaustive` or the union's `$match`) instead of `switch`." });
+          context.report({
+            node,
+            message: "Dispatch with an exhaustive match (`Match.exhaustive` or the union's `$match`) instead of `switch`."
+          });
         }
       })
     },
@@ -149,7 +179,10 @@ var plugin_default = {
           }
           const renamed = node.specifiers.filter((specifier) => specifier.type === "ImportSpecifier" && specifier.imported.name !== specifier.local.name);
           renamed.forEach((specifier) => {
-            context.report({ node: specifier, message: `Import \`${specifier.imported.name}\` under its own name; qualify the native one with \`globalThis\`.` });
+            context.report({
+              node: specifier,
+              message: `Import \`${specifier.imported.name}\` under its own name; qualify the native one with \`globalThis\`.`
+            });
           });
         }
       })
@@ -158,7 +191,10 @@ var plugin_default = {
       create: (context) => ({
         MemberExpression: (node) => {
           if (isEffectMember(node, ["tryPromise", "promise"])) {
-            context.report({ node, message: "Check that no Effect-native alternative exists; otherwise wrap the Promise library once in a service under `adapters/`." });
+            context.report({
+              node,
+              message: "Check that no Effect-native alternative exists; otherwise wrap the Promise library once in a service under `adapters/`."
+            });
           }
         }
       })
@@ -178,7 +214,10 @@ var plugin_default = {
           }
           const inner = innerYield(node.argument);
           if (inner) {
-            context.report({ node: inner, message: "Avoid `yield* (yield* X).y`: yield X into a const first, or yield a one-step accessor such as `X.use((x) => x.y)`." });
+            context.report({
+              node: inner,
+              message: "Avoid `yield* (yield* X).y`: yield X into a const first, or yield a one-step accessor such as `X.use((x) => x.y)`."
+            });
           }
         }
       })
@@ -192,7 +231,10 @@ var plugin_default = {
           const left = node.left;
           const right = node.right;
           if (isTagRead(left) && isGuardedTag(right) || isTagRead(right) && isGuardedTag(left)) {
-            context.report({ node, message: "Use the data type's guard, e.g. `Option.isSome(x)` or `Exit.isSuccess(x)`, instead of comparing `_tag`." });
+            context.report({
+              node,
+              message: "Use the data type's guard, e.g. `Option.isSome(x)` or `Exit.isSuccess(x)`, instead of comparing `_tag`."
+            });
           }
         }
       })
@@ -201,7 +243,10 @@ var plugin_default = {
       create: (context) => ({
         MemberExpression: (node) => {
           if (isEffectMember(node, RUNNERS)) {
-            context.report({ node, message: "Keep the code in Effect and run it once at the entry point; compose with the caller's Effect instead of running it here." });
+            context.report({
+              node,
+              message: "Keep the code in Effect and run it once at the entry point; compose with the caller's Effect instead of running it here."
+            });
           }
         }
       })
@@ -217,7 +262,10 @@ var plugin_default = {
           }
           const keys = options.properties.map((property) => property.key?.name);
           if (!keys.includes("idleTimeout")) {
-            context.report({ node, message: "Set `idleTimeout` on Bun.serve: by default Bun resets a request that sends nothing for 10 s, even while its handler runs." });
+            context.report({
+              node,
+              message: "Set `idleTimeout` on Bun.serve: by default Bun resets a request that sends nothing for 10 s, even while its handler runs."
+            });
           }
         }
       })
@@ -230,13 +278,19 @@ var plugin_default = {
             return;
           }
           if (node.id.typeAnnotation) {
-            context.report({ node, message: "Drop the variable's type; annotate the Effect.fn generator instead: `function* (x: X): Effect.fn.Return<A, E, R>`." });
+            context.report({
+              node,
+              message: "Drop the variable's type; annotate the Effect.fn generator instead: `function* (x: X): Effect.fn.Return<A, E, R>`."
+            });
             return;
           }
           const body = effectFnBody(init);
           const annotated = isEffectFnReturn(body?.returnType?.typeAnnotation);
           if (isModuleLevel(node) && !annotated) {
-            context.report({ node, message: "Annotate the Effect.fn generator with its return type: `function* (x: X): Effect.fn.Return<A, E, R>`." });
+            context.report({
+              node,
+              message: "Annotate the Effect.fn generator with its return type: `function* (x: X): Effect.fn.Return<A, E, R>`."
+            });
           }
         }
       })
@@ -245,7 +299,10 @@ var plugin_default = {
       create: (context) => {
         const check = (node) => {
           if (isNamedFunction(node) && isEffectGen(returnedExpression(node))) {
-            context.report({ node, message: 'Define this function with `Effect.fn("module.name")(function* (...): Effect.fn.Return<A, E, R> { ... })`.' });
+            context.report({
+              node,
+              message: 'Define this function with `Effect.fn("module.name")(function* (...): Effect.fn.Return<A, E, R> { ... })`.'
+            });
           }
         };
         return { ArrowFunctionExpression: check, FunctionExpression: check, FunctionDeclaration: check };
@@ -264,7 +321,10 @@ var plugin_default = {
       create: (context) => ({
         MemberExpression: (node) => {
           if (isEffectMember(node, ["suspend"])) {
-            context.report({ node, message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only." });
+            context.report({
+              node,
+              message: "Use Effect.fn or Effect.gen; Effect.suspend is for recursion and lazy references only."
+            });
           }
         }
       })
@@ -273,7 +333,10 @@ var plugin_default = {
       create: (context) => ({
         MemberExpression: (node) => {
           if (isNamespaceMember(node, "Layer", ["unwrap"])) {
-            context.report({ node, message: "Provide the value as a service and wire it with Layer.provide; Layer.unwrap is for an effect that chooses which layer to build." });
+            context.report({
+              node,
+              message: "Provide the value as a service and wire it with Layer.provide; Layer.unwrap is for an effect that chooses which layer to build."
+            });
           }
         }
       })
@@ -283,7 +346,10 @@ var plugin_default = {
         NewExpression: (node) => {
           const callee = node.callee;
           if (callee.type === "Identifier" && callee.name === "Error") {
-            context.report({ node, message: "Declare a named error class in `errors.ts` and construct it instead of `new Error(...)`." });
+            context.report({
+              node,
+              message: "Declare a named error class in `errors.ts` and construct it instead of `new Error(...)`."
+            });
           }
         }
       })
@@ -295,7 +361,10 @@ var plugin_default = {
           const count = node.arguments.length;
           const dataFirst = isEffectMember(callee, DUAL_OPERATORS) && count === 2 || isEffectMember(callee, UNARY_OPERATORS) && count === 1;
           if (dataFirst) {
-            context.report({ node, message: `Apply Effect.${callee.property.name} with \`self.pipe(...)\` instead of the data-first call.` });
+            context.report({
+              node,
+              message: `Apply Effect.${callee.property.name} with \`self.pipe(...)\` instead of the data-first call.`
+            });
           }
         }
       })
